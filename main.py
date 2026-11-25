@@ -1,8 +1,63 @@
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Depends
 from pydantic import BaseModel
 from typing import Optional, List
+from sqlalchemy import create_engine, Column, Integer, String, Boolean
+from sqlalchemy.ext.declarative import declarative_base
+from sqlalchemy.orm import sessionmaker, Session
+
+# Database Setup (SQLite file: tasks.db)
+SQLALCHEMY_DATABASE_URL = "sqlite:///./tasks.db"
+engine = create_engine(SQLALCHEMY_DATABASE_URL, connect_args={"check_same_thread": False})
+SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
+Base = declarative_base()
+
+# SQLAlchemy Table Model
+class TaskDB(Base):
+    __tablename__ = "tasks"
+    id = Column(Integer, primary_key=True, index=True)
+    title = Column(String, index=True)
+    description = Column(String, nullable=True)
+    category = Column(String, default="General")
+    is_completed = Column(Boolean, default=False)
+
+Base.metadata.create_all(bind=engine)
+
+# Dependency to get DB session per request
+def get_db():
+    db = SessionLocal()
+    try:
+        yield db
+    finally:
+        db.close()
 
 app = FastAPI(title="Task Manager API")
+
+# Pydantic Schemas
+class TaskCreate(BaseModel):
+    title: str
+    description: Optional[str] = None
+    category: str = "General"
+
+class TaskResponse(BaseModel):
+    id: int
+    title: str
+    description: Optional[str]
+    category: str
+    is_completed: bool
+    class Config:
+        from_attributes = True
+
+@app.get("/tasks", response_model=List[TaskResponse])
+def get_tasks(db: Session = Depends(get_db)):
+    return db.query(TaskDB).all()
+
+@app.post("/tasks", response_model=TaskResponse)
+def create_task(task: TaskCreate, db: Session = Depends(get_db)):
+    db_task = TaskDB(title=task.title, description=task.description, category=task.category)
+    db.add(db_task)
+    db.commit()
+    db.refresh(db_task)
+    return db_task
 
 # 1. Task Data Model
 class Task(BaseModel):
