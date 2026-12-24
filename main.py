@@ -4,6 +4,7 @@ from typing import Optional, List
 from sqlalchemy import create_engine, Column, Integer, String, Boolean
 from sqlalchemy.ext.declarative import declarative_base
 from sqlalchemy.orm import sessionmaker, Session
+from fastapi.middleware.cors import CORSMiddleware
 
 # Database Setup (SQLite file: tasks.db)
 SQLALCHEMY_DATABASE_URL = "sqlite:///./tasks.db"
@@ -58,6 +59,14 @@ def create_task(task: TaskCreate, db: Session = Depends(get_db)):
     db.commit()
     db.refresh(db_task)
     return db_task
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"], # Allows any frontend to connect
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
 
 # 1. Task Data Model
 class Task(BaseModel):
